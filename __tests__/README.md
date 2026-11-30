@@ -1,133 +1,61 @@
-# Test Suite Documentation
+# Test Suite
 
-This directory contains comprehensive tests for the synthetic client generation system.
+Jest tests for ClientSynth. This page was written from the test files, `package.json`, `jest.config.js`, `jest.setup.js` and the CI workflow; the commands were not run while writing it.
 
-## Test Structure
+## Layout
 
-\`\`\`
+```
 __tests__/
-├── integration/          # Integration tests for backend services
-│   ├── google-flash-provider.test.ts
-│   ├── batch-image-generator.test.ts
-│   ├── job-processor.test.ts
-│   └── image-service.test.ts
-└── e2e/                 # End-to-end tests
-    └── job-workflow.test.ts
-\`\`\`
+├── *.test.ts          4 files: generation rules, the CommonContext generation contract, diversity metrics
+├── integration/       22 files, listed below
+├── fixtures/          test data
+└── test-helpers.ts    request and mock-data helpers
+```
+
+Most files in `integration/` replace external services with mocks:
+
+| Area | Files (`.test.ts`) |
+|---|---|
+| API route handlers | `auth-endpoints`, `bulk-upload`, `dashboard-endpoints`, `db-endpoints`, `export-endpoints`, `image-endpoints`, `job-endpoints`, `models-endpoints`, `participant-types-endpoints`, `pdf-endpoints`, `schema-endpoints`, `tenant-endpoints`, `user-endpoints` |
+| Population export, watermarking and generation | `population-export`, `generation-consistency`, `schema-edit-roundtrip` |
+| Cosolvent streaming exporter | `cosolvent-endpoints` |
+| PDF and images | `pdf-generation`, `python-detection`, `image-service`, `google-flash-provider`, `batch-image-generator` |
+
+There are no end-to-end tests.
+
+Some tests cover code that the app does not currently call: the Google image provider, the batch image generator, the generation-contract loader and the diversity metrics. A passing test does not mean that the feature is in use.
 
 ## Running Tests
 
-### All Tests
-\`\`\`bash
-npm test
-\`\`\`
+Install dependencies first with `npm ci`.
 
-### Integration Tests Only
-\`\`\`bash
-npm run test:integration
-\`\`\`
+```bash
+npm test                    # all test files
+npm run test:integration    # integration/ only
+npm run test:watch          # watch mode
+npm test -- --coverage      # with coverage
+```
 
-### End-to-End Tests Only
-\`\`\`bash
-npm run test:e2e
-\`\`\`
+CI runs only the four top-level files, on every push and pull request:
 
-### Watch Mode
-\`\`\`bash
-npm run test:watch
-\`\`\`
+```bash
+npx jest --testPathIgnorePatterns "__tests__/integration/"
+```
 
-## Test Categories
+`package.json` also defines `test:e2e`, but there are no end-to-end tests for it to run.
 
-### Integration Tests
+## What the Tests Need
 
-Integration tests verify that individual components work correctly with external services:
+No database, S3 bucket or API key should be needed. The tests mock external services, and `jest.setup.js` supplies placeholder AWS values and mocks the S3 uploader.
 
-- **google-flash-provider.test.ts**: Tests Google Flash image generation provider
-  - Single image generation
-  - Batch image generation
-  - Rate limiting
-  - Error handling
-  - Model support
+The exception is `integration/pdf-generation.test.ts`, which runs the real Python PDF script. It needs Python 3 with the packages installed:
 
-- **batch-image-generator.test.ts**: Tests batch image generation system
-  - Multiple record processing
-  - Large batch handling
-  - Progress tracking
-  - S3 upload integration
+```bash
+python -m pip install -r requirements.txt
+```
 
-- **job-processor.test.ts**: Tests job processing pipeline
-  - Complete job processing
-  - Text-only jobs
-  - Job pause/resume
-  - Error handling and retries
-  - Logging
+Because the database is mocked, passing tests say nothing about whether the database scripts in `scripts/` match the code.
 
-- **image-service.test.ts**: Tests image generation service
-  - Image generation and upload
-  - Provider selection
-  - Metadata handling
-  - Error handling
+## Timeouts and Coverage
 
-### End-to-End Tests
-
-End-to-end tests verify complete workflows from start to finish:
-
-- **job-workflow.test.ts**: Tests complete job lifecycle
-  - Job creation
-  - Data generation
-  - Image generation
-  - Job completion
-  - Export functionality
-
-## Environment Variables
-
-Tests require the following environment variables:
-
-\`\`\`env
-POSTGRES_URL=postgres://user:password@localhost:5432/db
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-AWS_S3_BUCKET=your_s3_bucket
-AWS_REGION=your_aws_region
-OPENROUTER_API_KEY=your_openrouter_key
-\`\`\`
-
-## Test Timeouts
-
-- Integration tests: 30-180 seconds (depending on API calls)
-- E2E tests: 300 seconds (5 minutes)
-
-## Best Practices
-
-1. **Cleanup**: All tests clean up their test data after completion
-2. **Isolation**: Tests are isolated and don't depend on each other
-3. **Real Services**: Integration tests use real services (PostgreSQL, S3, Google AI)
-4. **Mocking**: Only mock when necessary to avoid flaky tests
-5. **Assertions**: Use specific assertions to catch regressions
-
-## Troubleshooting
-
-### Tests Timing Out
-- Check your internet connection
-- Verify API keys are valid
-- Increase timeout in jest.config.js
-
-### Database Errors
-- Ensure PostgreSQL is accessible
-- Check service role key permissions
-- Verify database schema is up to date
-
-### S3 Upload Failures
-- Verify AWS credentials
-- Check S3 bucket permissions
-- Ensure bucket exists in specified region
-
-## Coverage
-
-Run tests with coverage:
-\`\`\`bash
-npm test -- --coverage
-\`\`\`
-
-Target coverage: 80%+ for critical paths
+Each test has a 30-second timeout (`testTimeout` in `jest.config.js`). Coverage is collected from `lib/` and `app/`; no coverage threshold is enforced.
